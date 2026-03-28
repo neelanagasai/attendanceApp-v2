@@ -1,6 +1,5 @@
 import axios from 'axios';
 
-<<<<<<< HEAD
 // Log the environment variable to debug sync issues
 console.log('Attempting to configure API. REACT_APP_API_BASE_URL:', process.env.REACT_APP_API_BASE_URL);
 
@@ -11,16 +10,11 @@ console.log('Using API base URL:', API_BASE_URL);
 
 const api = axios.create({
     baseURL: API_BASE_URL,
-=======
-const api = axios.create({
-    baseURL:"http://172.16.10.171/attendance_api",
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
     headers: {
         'Content-Type': 'application/json',
     }
 });
 
-<<<<<<< HEAD
 // Add a request interceptor to log every outgoing request for debugging
 api.interceptors.request.use(request => {
     const fullUrl = `${request.baseURL || ''}${request.url}`;
@@ -53,7 +47,4 @@ api.interceptors.response.use(response => {
     return Promise.reject(error);
 });
 
-
-=======
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
 export default api;

@@ -46,24 +46,22 @@ const Login = () => {
         setupDB();
     }, [navigate]);
 
-    const handleSuccess = (userData) => {
-        console.log("✅ Login Successful. Redirecting...", userData);
-        
-        // Save to LocalStorage (Session)
-        localStorage.setItem('user', JSON.stringify({
-            id: userData.user_id || userData.id, 
-            role: userData.role,
-            name: userData.name || username,
-            department: userData.department 
-        }));
+const handleSuccess = (userData) => {
+    localStorage.setItem('user', JSON.stringify({
+        id: userData.user_id || userData.id, 
+        role: userData.role,
+        name: userData.name || username,
+        department: userData.department 
+    }));
 
-        // Redirect based on role
-        if (userData.role === 'admin') {
-            navigate('/admin-dashboard');
-        } else {
-            navigate('/faculty-dashboard');
-        }
-    };
+    if (userData.role === 'super_admin') {
+        navigate('/super-admin-dashboard'); // Add this line
+    } else if (userData.role === 'admin') {
+        navigate('/admin-dashboard');
+    } else {
+        navigate('/faculty-dashboard');
+    }
+};
 
     const handleLogin = async (e) => {
         e.preventDefault();

@@ -1,914 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNetworkStatus } from '../NetworkContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../api';
 import offlineService from './offlineService';
 import { useTheme } from './ThemeContext';
 import { 
-<<<<<<< HEAD
-  ArrowLeft, 
-  Save, 
-  CheckCircle2, 
-  XCircle, 
-  Search, 
-  Calendar,
-  Sun,
-  Moon,
-  Users,
-  RefreshCw
-} from 'lucide-react';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Card, CardContent, CardHeader } from './ui/card';
-
-const TakeAttendance = () => {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { course, slot } = location.state || {}; 
-
-  const [students, setStudents] = useState([]);
-  const [attendance, setAttendance] = useState({}); 
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [runtimeError, setRuntimeError] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const { isOnline } = useNetworkStatus();
-  const { isDarkMode, toggleTheme } = useTheme();
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const [showMetaModal, setShowMetaModal] = useState(false);
-  const [hours, setHours] = useState('1');
-  const [startTime, setStartTime] = useState('09:00');
-  const [endTime, setEndTime] = useState('10:00');
-
-  useEffect(() => {
-    if (!course) {
-      navigate('/faculty-dashboard');
-      return;
-    }
-
-    const initialize = async () => {
-      const tempLogKey = `temp-log_${course.course_code}_${date}`;
-      const existingLogItem = localStorage.getItem(tempLogKey);
-      let logData = null;
-
-      if (existingLogItem) {
-        try {
-          logData = JSON.parse(existingLogItem);
-          const submissionTime = new Date(logData.submissionTime).getTime();
-          if (new Date().getTime() - submissionTime > 15 * 60 * 1000) {
-            localStorage.removeItem(tempLogKey);
-            logData = null;
-          }
-        } catch (e) {
-          console.error('Failed to parse temporary log:', e);
-          logData = null;
-        }
-      }
-
-      await fetchStudents();
-
-      if (logData) {
-        const loggedAttendance = {};
-        if (logData.records && Array.isArray(logData.records)) {
-          logData.records.forEach((rec) => {
-            loggedAttendance[rec.id] = rec.status;
-          });
-          setAttendance(loggedAttendance);
-        }
-      }
-    };
-
-    initialize();
-  }, [course, navigate, date]);
-
-  // Prefill start and end time (and hours) dynamically.
-  // Priority:
-  // 1) Use the specific slot passed from the Courses tab (if available).
-  // 2) Otherwise, infer from this course's timetable slots for the selected date.
-  useEffect(() => {
-    const computeHoursFromTimes = (start, end) => {
-      if (!start || !end) return null;
-      const [sh, sm] = start.split(':').map((n) => parseInt(n, 10));
-      const [eh, em] = end.split(':').map((n) => parseInt(n, 10));
-      if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) return null;
-      const diffMinutes = eh * 60 + em - (sh * 60 + sm);
-      if (diffMinutes <= 0) return null;
-      return diffMinutes / 60;
-    };
-
-    try {
-      // 1) If a specific slot was chosen (from Courses tab), prefer that.
-      if (slot && slot.start_time && slot.end_time) {
-        setStartTime(slot.start_time);
-        setEndTime(slot.end_time);
-        const h = computeHoursFromTimes(slot.start_time, slot.end_time);
-        if (h) {
-          setHours(String(Math.max(1, Math.round(h))));
-        }
-        return;
-      }
-
-      // 2) Otherwise, infer from course.slots based on selected date.
-      if (!course || !Array.isArray(course.slots) || course.slots.length === 0) {
-        return;
-      }
-      const jsDate = new Date(date);
-      if (Number.isNaN(jsDate.getTime())) return;
-
-      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const dayName = dayNames[jsDate.getDay()];
-
-      const todaysSlots = course.slots.filter((s) => s.day === dayName);
-      if (!todaysSlots.length) return;
-
-      // Pick the earliest slot in the day.
-      const sorted = [...todaysSlots].sort((a, b) =>
-        (a.start_time || '').localeCompare(b.start_time || ''),
-      );
-      const first = sorted[0];
-      if (first.start_time && first.end_time) {
-        setStartTime(first.start_time);
-        setEndTime(first.end_time);
-        const h = computeHoursFromTimes(first.start_time, first.end_time);
-        if (h) {
-          setHours(String(Math.max(1, Math.round(h))));
-        }
-      }
-    } catch (e) {
-      console.error('Failed to prefill time from timetable slots', e);
-    }
-  }, [course, slot, date]);
-
-  useEffect(() => {
-    const onError = (event) => {
-      try {
-        const message =
-          event?.message || (event && String(event)) || 'Unknown error';
-        console.error('Runtime error captured:', event);
-        setRuntimeError(message);
-      } catch (e) {
-        console.error('Error handling onError', e);
-      }
-    };
-
-    const onRejection = (event) => {
-      try {
-        const reason = event?.reason;
-        console.error('Unhandled rejection captured:', reason);
-        setRuntimeError(reason?.message || String(reason));
-      } catch (e) {
-        console.error('Error handling onRejection', e);
-      }
-    };
-
-    window.addEventListener('error', onError);
-    window.addEventListener('unhandledrejection', onRejection);
-    return () => {
-      window.removeEventListener('error', onError);
-      window.removeEventListener('unhandledrejection', onRejection);
-    };
-  }, []);
-
-  const handleRefresh = async () => {
-    if (isRefreshing) return;
-    setIsRefreshing(true);
-    await fetchStudents();
-    setIsRefreshing(false);
-  };
-
-  const fetchStudents = async () => {
-    setLoading(true);
-    const cacheKey = `students_${course.year}_${course.department || course.branch}_${course.sem || 'misc'}_${course.section || 'all'}`;
-
-    const cachedStudents = offlineService.getCachedData(cacheKey);
-    if (cachedStudents) {
-      setStudents(cachedStudents);
-      const initialAttendance = {};
-      cachedStudents.forEach((s) => {
-        initialAttendance[s.rollno] = 'Present';
-      });
-      setAttendance(initialAttendance);
-    }
-
-    // Always attempt to fetch from the backend, even if the browser reports
-    // offline. This avoids false "no internet connection" style errors when
-    // the app is being served over a local network or from localhost.
-    try {
-      const params = {
-        dept: course.department || course.branch,
-        year: course.year,
-      };
-      if (course.sem) params.sem = course.sem;
-      if (course.section) params.section = course.section;
-
-      const response = await api.get(`/get_class_students.php`, { params });
-      if (response.data.status === 'success') {
-        const mappedStudents = response.data.students.map((s) => ({
-          rollno: s.id,
-          student_name: s.name,
-        }));
-
-        setStudents(mappedStudents);
-
-        const initialAttendance = {};
-        mappedStudents.forEach((s) => {
-          initialAttendance[s.rollno] = 'Present';
-        });
-        setAttendance(initialAttendance);
-
-        offlineService.setCachedData(cacheKey, mappedStudents);
-      } else {
-        console.error('Failed to load students:', response.data.message);
-        setRuntimeError(
-          response.data.message ||
-            'Failed to load student list. The specified class may not exist.',
-        );
-        if (!cachedStudents) setStudents([]);
-      }
-    } catch (error) {
-      console.error('Error fetching students:', error);
-      if (!cachedStudents) {
-        setStudents([]);
-        setRuntimeError(
-          'Failed to fetch student list. Please check your connection and try again.',
-        );
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const toggleStatus = (rollno) => {
-    if (!rollno) return;
-    setAttendance((prev) => ({
-      ...prev,
-      [rollno]: prev[rollno] === 'Present' ? 'Absent' : 'Present',
-    }));
-  };
-
-  const markAll = (status) => {
-    const newAttendance = {};
-    students.forEach((s) => {
-      const name = s.student_name || '';
-      const roll = s.rollno || '';
-      if (
-        name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        roll.toLowerCase().includes(searchTerm.toLowerCase())
-      ) {
-        newAttendance[s.rollno] = status;
-      } else {
-        newAttendance[s.rollno] = attendance[s.rollno];
-      }
-    });
-    setAttendance((prev) => ({ ...prev, ...newAttendance }));
-  };
-
-  const handleSubmitClick = () => {
-    if (!students.length) {
-      alert('No students to submit.');
-      return;
-    }
-    setShowMetaModal(true);
-  };
-
-  const handleConfirmAndSubmit = () => {
-    if (!hours || !startTime || !endTime) {
-      alert('Please fill hours, start time, and end time.');
-      return;
-    }
-    setShowMetaModal(false);
-    handleSubmit();
-  };
-
-  const handleSubmit = async () => {
-    if (!window.confirm(`Submit attendance for ${date}?`)) return;
-
-    setSubmitting(true);
-    try {
-      const stored = localStorage.getItem('user');
-      let user = null;
-      if (stored) {
-        try {
-          user = JSON.parse(stored);
-        } catch (e) {
-          console.error('Failed to parse user from localStorage', e);
-        }
-      }
-
-      if (!user || !user.id) {
-        alert('No logged-in user found. Please login again.');
-        setSubmitting(false);
-        return;
-      }
-
-      const richRecords = students.map((student) => ({
-        id: student.rollno,
-        name: student.student_name,
-        status: attendance[student.rollno] || 'Absent',
-      }));
-
-      const payload = {
-        course_code: course.course_code,
-        faculty_id: user.id,
-        date: date,
-        records: richRecords,
-        department: course.department || course.branch,
-        year: course.year,
-        sem: course.sem,
-        section: course.section || '',
-        hours,
-        start_time: startTime,
-        end_time: endTime,
-      };
-
-      const saveTemporaryLog = () => {
-        const logKey = `temp-log_${course.course_code}_${date}`;
-        const logData = {
-          records: richRecords,
-          submissionTime: new Date().toISOString(),
-        };
-        localStorage.setItem(logKey, JSON.stringify(logData));
-        setTimeout(() => {
-          localStorage.removeItem(logKey);
-        }, 15 * 60 * 1000);
-      };
-
-      try {
-        const response = await api.post('/save_attendance.php', payload);
-        if (
-          response?.data?.status === 'success' ||
-          response?.data?.status === 'partial'
-        ) {
-          saveTemporaryLog();
-
-          const hasOverlapWarning = !!response?.data?.overlap_warning;
-
-          if (
-            response?.data?.status === 'partial' &&
-            response?.data?.locked_records
-          ) {
-            const lockedCount = Object.keys(
-              response.data.locked_records,
-            ).length;
-            let msg = `Submitted. ${response.data.processed_count} records saved. ${lockedCount} were locked but can be updated for the next 15 mins.`;
-            if (hasOverlapWarning) {
-              msg += '\n\nWarning: Another session already exists for this class and time window. Please review your history to avoid duplicate logs.';
-            }
-            alert(msg);
-          } else {
-            let msg = 'Attendance submitted successfully!';
-            if (hasOverlapWarning) {
-              msg += '\n\nWarning: Another session already exists for this class and time window. Please review your history to avoid duplicate logs.';
-            }
-            alert(msg);
-          }
-
-          navigate('/faculty-dashboard');
-        } else {
-          console.error('Submit returned non-success:', response?.data);
-          setRuntimeError(
-            JSON.stringify(response?.data || 'Unknown server error.'),
-          );
-          alert(
-            'Error: ' +
-              (response?.data?.message || 'Unknown server error.'),
-          );
-        }
-      } catch (err) {
-        console.error('API request failed:', err);
-        const isNetworkError =
-          !err.response ||
-          err.message?.includes('Network') ||
-          err.code === 'ERR_NETWORK';
-
-        if (!isOnline || isNetworkError) {
-          try {
-            offlineService.addToSyncQueue({
-              endpoint: '/save_attendance.php',
-              payload: payload,
-              type: 'attendance_submission',
-            });
-            saveTemporaryLog();
-            alert(
-              'You are offline. Attendance saved locally and will sync automatically when you reconnect.',
-            );
-            navigate('/faculty-dashboard');
-          } catch (queueErr) {
-            console.error('Failed to queue attendance:', queueErr);
-            setRuntimeError('Failed to save offline data. Please try again.');
-          }
-        } else {
-          const errorMsg =
-            err.response?.data?.message ||
-            `Server Error (${err.response?.status})`;
-          setRuntimeError(
-            JSON.stringify(
-              err.response?.data || 'Server error details unavailable.',
-            ),
-          );
-          alert(`Submission Failed:\n\n${errorMsg}`);
-        }
-      }
-    } catch (error) {
-      console.error('Submission error:', error);
-      alert('A critical error occurred. Please try again.');
-      setRuntimeError(error?.message || String(error));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const filteredStudents = students.filter((s) => {
-    const name = s.student_name || '';
-    const roll = s.rollno || '';
-    return (
-      name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      roll.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-  });
-
-  if (runtimeError) {
-    return (
-      <div
-        className={`min-h-screen flex items-center justify-center p-4 ${
-          isDarkMode ? 'bg-black text-slate-100' : 'bg-slate-50 text-slate-700'
-        }`}
-      >
-        <div
-          className={`max-w-xl w-full p-6 rounded-2xl border shadow-lg backdrop-blur-xl
-          ${
-            isDarkMode
-              ? 'bg-white/8 border-white/25'
-              : 'bg-white border-slate-200'
-          }`}
-        >
-          <h2 className="text-lg font-semibold mb-2">An error occurred</h2>
-          <pre className="text-sm whitespace-pre-wrap text-slate-500 dark:text-slate-400 mb-4">
-            {String(runtimeError)}
-          </pre>
-          <div className="flex gap-2 justify-end">
-            <Button variant="outline" onClick={() => setRuntimeError(null)}>
-              Dismiss
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div
-        className={`min-h-screen flex items-center justify-center ${
-          isDarkMode ? 'bg-black text-slate-100' : 'bg-slate-50 text-slate-700'
-        }`}
-      >
-        Loading Class List...
-      </div>
-    );
-  }
-
-  const presentCount = Object.values(attendance).filter(
-    (v) => v === 'Present',
-  ).length;
-  const absentCount = Object.values(attendance).filter(
-    (v) => v === 'Absent',
-  ).length;
-
-  return (
-    <div
-      className={`min-h-screen font-sans transition-colors duration-300 relative
-      ${
-        isDarkMode
-          ? 'bg-gradient-to-br from-black via-slate-950 to-slate-900 text-slate-100'
-          : 'bg-gradient-to-br from-slate-100 via-slate-50 to-slate-200 text-slate-900'
-      }`}
-      style={{
-        paddingTop: 0,
-        paddingLeft: 'env(safe-area-inset-left)',
-        paddingRight: 'env(safe-area-inset-right)',
-        paddingBottom: 'max(6rem, env(safe-area-inset-bottom) + 3.5rem)',
-      }}
-    >
-      {/* background glows */}
-      <div className="pointer-events-none fixed -top-32 -left-16 w-80 h-80 rounded-full bg-blue-500/25 blur-[120px]" />
-      <div className="pointer-events-none fixed -bottom-40 -right-10 w-96 h-96 rounded-full bg-indigo-500/20 blur-[140px]" />
-      <div className="pointer-events-none fixed -bottom-32 -left-1/3 w-80 h-80 rounded-full bg-rose-500/20 blur-[130px]" />
-
-      {/* transparent sticky header */}
-      <div className="sticky top-0 z-30 mt-8">
-        <div className="w-full px-3 sm:px-4 pt-2 pb-3">
-          <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
-            {/* left */}
-            <div className="flex items-center gap-3 min-w-0">
-              <Button
-                variant="ghost"
-                onClick={() => navigate(-1)}
-                className={`shrink-0 rounded-full border shadow-sm
-                  ${
-                    isDarkMode
-                      ? 'bg-black/60 border-white/30 text-slate-200 hover:bg-black/80'
-                      : 'bg-white/90 border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-              <div className="min-w-0">
-                <h1 className="text-base sm:text-lg font-bold leading-tight truncate">
-                  Mark Attendance
-                </h1>
-                <div className="flex items-center gap-2 mt-1 min-w-0">
-                  <span
-                    className={`text-[11px] font-mono px-1.5 py-0.5 rounded border shrink-0
-                    ${
-                      isDarkMode
-                        ? 'border-white/30 bg-black/60 text-slate-100'
-                        : 'border-slate-200 bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {course?.course_code}
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {course?.course_name}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* right */}
-            <div className="flex items-center gap-2 shrink-0">
-              <div
-                className={`
-                  hidden sm:flex items-center gap-2 rounded-2xl px-3 py-1.5 border
-                  ${
-                    isDarkMode
-                      ? 'bg-white/5 border-white/25'
-                      : 'bg-white/80 border-slate-200'
-                  }
-                `}
-              >
-                <Calendar className="h-4 w-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="bg-transparent border-none text-xs sm:text-sm focus:outline-none text-slate-800 dark:text-white w-[92px] sm:w-[110px]"
-                />
-              </div>
-              <button
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                title="Refresh"
-                className={`p-2 rounded-full border shadow-sm disabled:opacity-50 disabled:cursor-not-allowed
-                ${
-                  isDarkMode
-                    ? 'bg-black/70 border-white/30 text-slate-100'
-                    : 'bg-white/90 border-slate-200 text-slate-600'
-                }`}
-              >
-                <RefreshCw
-                  className={`h-6 w-6 ${
-                    isRefreshing ? 'animate-spin' : ''
-                  }`}
-                />
-              </button>
-              <button
-                onClick={toggleTheme}
-                className={`p-2 rounded-full border shadow-sm
-                ${
-                  isDarkMode
-                    ? 'bg-black/70 border-white/30 text-amber-300'
-                    : 'bg-white/90 border-slate-200 text-amber-500'
-                }`}
-              >
-                {isDarkMode ? (
-                  <Sun className="h-6 w-6" />
-                ) : (
-                  <Moon className="h-6 w-6" />
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* body; extra bottom padding so last cards are above the fixed bar */}
-      <div className="max-w-5xl mx-auto px-4 mt-4 pb-32 space-y-6" style={{overflow:"hidden"}}>
-        <Card
-          className={`backdrop-blur-xl rounded-2xl shadow-lg
-          ${
-            isDarkMode
-              ? 'bg-white/6 border-white/25'
-              : 'bg-white/95 border-slate-200'
-          }`}
-        >
-          <CardHeader className="p-4 border-b border-white/20 dark:border-white/20">
-            <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-              <div className="relative w-full md:flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 dark:text-slate-400" />
-                <Input
-                  placeholder="Search by name or roll number..."
-                  className={`pl-10 rounded-xl
-                  ${
-                    isDarkMode
-                      ? 'bg-black/50 border-white/30 text-slate-100 placeholder:text-slate-500'
-                      : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400'
-                  }`}
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
-              <div className="flex gap-2 w-full md:w-auto">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => markAll('Present')}
-                  className={`flex-1 rounded-xl
-                  ${
-                    isDarkMode
-                      ? 'text-emerald-300 border-emerald-400/70 bg-emerald-500/5 hover:bg-emerald-500/15'
-                      : 'text-emerald-600 border-emerald-200 hover:bg-emerald-50'
-                  }`}
-                >
-                  Mark All Present
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => markAll('Absent')}
-                  className={`flex-1 rounded-xl
-                  ${
-                    isDarkMode
-                      ? 'text-red-300 border-red-400/70 bg-red-500/5 hover:bg-red-500/15'
-                      : 'text-red-600 border-red-200 hover:bg-red-50'
-                  }`}
-                >
-                  Mark All Absent
-                </Button>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="p-4 flex justify-center gap-6 text-center">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-emerald-500" />
-              <div>
-                <span className="text-2xl font-bold">{presentCount}</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 ml-1">
-                  Present
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <XCircle className="h-5 w-5 text-red-500" />
-              <div>
-                <span className="text-2xl font-bold">{absentCount}</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 ml-1">
-                  Absent
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-blue-500" />
-              <div>
-                <span className="text-2xl font-bold">{students.length}</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 ml-1">
-                  Total
-                </span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filteredStudents.length > 0 ? (
-            filteredStudents.map((student) => {
-              const isPresent = attendance[student.rollno] === 'Present';
-              return (
-                <div
-                  key={student.rollno}
-                  onClick={() => toggleStatus(student.rollno)}
-                  className={`p-4 rounded-2xl border cursor-pointer transition-all duration-200 group backdrop-blur-xl
-                  ${
-                    isPresent
-                      ? isDarkMode
-                        ? 'bg-white/5 border-white/25 hover:border-emerald-400/70 hover:bg-white/10'
-                        : 'bg-white/80 border-slate-200 hover	border-emerald-500/60'
-                      : isDarkMode
-                        ? 'bg-red-500/15 border-red-400/70'
-                        : 'bg-red-500/10 border-red-400/60'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`h-10 w-10 rounded-full flex items-center justify-center font-bold text-sm
-                        ${
-                          isPresent
-                            ? isDarkMode
-                              ? 'bg-black/60 text-slate-200'
-                              : 'bg-slate-100 text-slate-700'
-                            : 'bg-red-500/20 text-red-500'
-                        }`}
-                      >
-                        {student.student_name.charAt(0)}
-                      </div>
-                      <div className="flex-1">
-                        <p className="font-bold text-sm line-clamp-1">
-                          {student.student_name}
-                        </p>
-                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                          {student.rollno}
-                        </p>
-                      </div>
-                    </div>
-                    <div
-                      className={`h-3 w-3 rounded-full transition-colors
-                      ${isPresent ? 'bg-emerald-500' : 'bg-red-500'}`}
-                    />
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div
-              className={`col-span-full text-center py-20 rounded-2xl border-2 border-dashed backdrop-blur-xl
-              ${
-                isDarkMode
-                  ? 'text-slate-300/80 border-white/25 bg-white/4'
-                  : 'text-slate-500 border-slate-200 bg-white/90'
-              }`}
-            >
-              <Search className="h-12 w-12 mx-auto mb-4 opacity-30" />
-              <h3 className="text-lg font-medium">No Students Found</h3>
-              <p>Your search for "{searchTerm}" did not match any students.</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* fixed bottom action bar */}
-      <div
-        className="fixed left-0 right-0 z-40"
-        style={{ bottom: 'env(safe-area-inset-bottom)' }}
-      >
-        <div className="max-w-5xl mx-auto p-4">
-          <div
-            className={`rounded-2xl p-3 flex justify-between items-center shadow-2xl backdrop-blur-2xl border
-            ${
-              isDarkMode
-                ? 'bg-black/40 border-white/25'
-                : 'bg-white/70 border-slate-200'
-            }`}
-          >
-            <div className="text-sm text-neutral-500 dark:text-neutral-400 hidden sm:block">
-              <span className="font-bold text-neutral-800 dark:text-neutral-200">
-                {presentCount}
-              </span>{' '}
-              Present,{' '}
-              <span className="font-bold text-neutral-800 dark:text-neutral-200">
-                {absentCount}
-              </span>{' '}
-              Absent
-            </div>
-            <Button
-              size="lg"
-              className={`w-full sm:w-auto text-white shadow-lg gap-2 px-6 rounded-xl font-semibold active:scale-95
-              ${
-                isDarkMode
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600'
-                  : 'bg-gradient-to-r from-sky-500 to-indigo-500'
-              }`}
-              onClick={handleSubmitClick}
-              disabled={submitting}
-            >
-              {submitting ? (
-                'Saving...'
-              ) : (
-                <>
-                  <Save className="h-4 w-4" /> Submit Attendance
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* popup with equal-width inputs */}
-      {showMetaModal && (
-        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/40 backdrop-blur-sm overflow-x-hidden">
-          <div
-            className={`w-full max-w-md mx-auto md:max-h-[80vh] rounded-t-3xl md:rounded-3xl border shadow-2xl overflow-hidden
-            ${
-              isDarkMode
-                ? 'bg-slate-950/95 border-white/15'
-                : 'bg-white border-slate-200'
-            }`}
-          >
-            <div className="p-4 md:p-5 border-b border-white/10">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-semibold">Session details</h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Set hours and time for this attendance.
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowMetaModal(false)}
-                  className={`text-xs px-2 py-1 rounded-full border
-                  ${
-                    isDarkMode
-                      ? 'border-white/20 text-slate-200 hover:bg-white/10'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-
-            <div className="p-4 md:p-5 space-y-4 text-sm overflow-y-auto overflow-x-hidden">
-              {/* three equal-width fields in one row at md+ */}
-              <div className="flex flex-col gap-3 md:flex-row md:gap-3">
-                {/* Number of hours */}
-                <div className="flex flex-col gap-1 flex-1">
-                  <label className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Number of hours
-                  </label>
-                  <select
-                    value={hours}
-                    onChange={(e) => setHours(e.target.value)}
-                    className={`block w-full box-border rounded-xl border px-3 py-2 bg-transparent text-sm
-                    ${
-                      isDarkMode
-                        ? 'border-white/25 bg-black/40 text-slate-100'
-                        : 'border-slate-300 bg-white text-slate-800'
-                    }`}
-                  >
-                    <option value="1">1 hour</option>
-                    <option value="2">2 hours</option>
-                    <option value="3">3 hours</option>
-                    <option value="4">4 hours</option>
-                  </select>
-                </div>
-
-                {/* Start time */}
-                <div className="flex flex-col gap-1 flex-1">
-                  <label className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Start time
-                  </label>
-                  <input
-                    type="time"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                    className={`block w-auto box-border rounded-xl border px-3 py-2 bg-transparent text-sm
-                    ${
-                      isDarkMode
-                        ? 'border-white/25 bg-black/40 text-slate-100'
-                        : 'border-slate-300 bg-white text-slate-800'
-                    }`}
-                  />
-                </div>
-
-                {/* End time */}
-                <div className="flex flex-col gap-1 flex-1">
-                  <label className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    End time
-                  </label>
-                  <input
-                    type="time"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className={`block w-auto box-border rounded-xl border px-3 py-2 bg-transparent text-sm
-                    ${
-                      isDarkMode
-                        ? 'border-white/25 bg-black/40 text-slate-100'
-                        : 'border-slate-300 bg-white text-slate-800'
-                    }`}
-                  />
-                </div>
-              </div>
-
-              <Button
-                className={`w-full mt-1 rounded-xl text-sm font-semibold shadow-md
-                ${
-                  isDarkMode
-                    ? 'bg-blue-500 hover:bg-blue-400 text-black'
-                    : 'bg-sky-600 hover:bg-sky-500 text-white'
-                }`}
-                onClick={handleConfirmAndSubmit}
-                disabled={submitting}
-              >
-                {submitting ? 'Submitting...' : 'Confirm & Submit'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-=======
     ArrowLeft, 
     Save, 
     CheckCircle2, 
@@ -917,18 +13,63 @@ const TakeAttendance = () => {
     Calendar,
     Sun,
     Moon,
-    User,
     Users,
-    RefreshCw
+    RefreshCw,
+    Clock
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { Card, CardContent, CardHeader } from './ui/card';
+
+// Helper to extract time dynamically from state object
+const parseTimeFromState = (stateObj) => {
+    if (!stateObj) return { start: '', end: '' };
+    const { course, slot } = stateObj;
+    
+    // HTML <input type="time"> strictly requires HH:mm format (e.g., "09:00", not "9:00")
+    const formatTime = (t) => {
+        if (!t) return '';
+        const parts = t.split(':');
+        if (parts.length >= 2) {
+            const h = parts[0].padStart(2, '0');
+            const m = parts[1].padStart(2, '0');
+            return `${h}:${m}`;
+        }
+        return t;
+    };
+    
+    // 1. Check slot object (this comes from the dashboard's daily periods)
+    if (slot && slot.start_time && slot.end_time) {
+        return { start: formatTime(slot.start_time), end: formatTime(slot.end_time) };
+    }
+    
+    // 2. Check for explicit start_time / end_time properties in course
+    if (course && course.start_time && course.end_time) {
+        return { start: formatTime(course.start_time), end: formatTime(course.end_time) };
+    }
+    
+    // 3. Try to parse from a 'time' string (e.g., "09:00-10:00" or "09:00 - 10:00")
+    if (course && course.time) {
+        const timeString = String(course.time);
+        const match = timeString.match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
+        if (match) {
+            return { start: formatTime(match[1]), end: formatTime(match[2]) };
+        }
+    }
+    
+    return { start: '', end: '' }; // Fallback to empty
+};
 
 const TakeAttendance = () => {
     const location = useLocation();
     const navigate = useNavigate();
-    const { course } = location.state || {}; 
+    const { course, slot } = location.state || {}; 
+
+    // Extract target section intelligently from either slot or course. Fallback to 'A'.
+    const targetSection = slot?.section || course?.section || 'A';
+    const targetDept = course?.department || course?.branch || '';
+    const targetYear = course?.year || '';
+    const targetSem = course?.sem || '';
 
     const [students, setStudents] = useState([]);
     const [attendance, setAttendance] = useState({}); 
@@ -941,13 +82,9 @@ const TakeAttendance = () => {
     const { isDarkMode, toggleTheme } = useTheme();
     const [isRefreshing, setIsRefreshing] = useState(false);
 
-    useEffect(() => {
-        if (!course) {
-            navigate('/faculty-dashboard');
-            return;
-        }
-        fetchStudents();
-    }, [course, navigate]);
+    // Modal States
+    const [showTimeModal, setShowTimeModal] = useState(false);
+    const [timeRange, setTimeRange] = useState(() => parseTimeFromState(location.state));
 
     // Capture runtime errors/unhandled rejections so silent errors become visible in-app
     useEffect(() => {
@@ -979,18 +116,13 @@ const TakeAttendance = () => {
         };
     }, []);
 
-    // Network status provided by NetworkContext (no local listeners needed)
-
-    const handleRefresh = async () => {
-        if (isRefreshing) return;
-        setIsRefreshing(true);
-        await fetchStudents();
-        setIsRefreshing(false);
-    };
-
-    const fetchStudents = async () => {
+    const fetchStudents = useCallback(async () => {
+        if (!course) return;
+        
         setLoading(true);
-        const cacheKey = `students_${course.course_code}_${course.year}_${course.sem}_${course.section || 'A'}`;
+        // Ensure cacheKey strictly distinguishes between departments and years to prevent bleeding
+        const safeDept = targetDept.replace(/\s+/g, '_');
+        const cacheKey = `students_${course.course_code}_${safeDept}_${targetYear}_${targetSem}_${targetSection}`;
 
         // 1. Load from cache for instant UI
         const cachedStudents = offlineService.getCachedData(cacheKey);
@@ -1014,12 +146,64 @@ const TakeAttendance = () => {
 
         // 3. Fetch from network
         try {
-            const response = await api.get(`/get_class_students.php?dept=${course.department || course.branch}&year=${course.year}&sem=${course.sem}&sec=${course.section || ''}`);
+            // Encode parameters properly to handle spaces (e.g., 'Computer Science')
+            // Sending BOTH dept and branch just in case the backend PHP looks for one over the other
+            const queryParams = new URLSearchParams({
+                dept: targetDept,
+                branch: targetDept, 
+                year: targetYear,
+                sem: targetSem,
+                section: targetSection
+            }).toString();
+
+            const response = await api.get(`/get_class_students.php?${queryParams}`);
             
             if (response.data.status === 'success') {
-                const mappedStudents = response.data.students.map(s => ({
-                    rollno: s.id,
-                    student_name: s.name
+                let rawStudents = response.data.students || [];
+
+                // ==========================================
+                // STRICT FAILSAFE FRONTEND FILTER
+                // In case backend ignores parameters and sends ALL students,
+                // we rigorously filter by Section AND Department AND Year.
+                // ==========================================
+                if (rawStudents.length > 0) {
+                    rawStudents = rawStudents.filter(s => {
+                        // Check Section
+                        let sectionMatch = true;
+                        if (s.section !== undefined || s.sec !== undefined) {
+                            const studentSection = String(s.section || s.sec || '').trim().toUpperCase();
+                            const requiredSection = String(targetSection).trim().toUpperCase();
+                            sectionMatch = studentSection === requiredSection;
+                        }
+
+                        // Check Department/Branch
+                        let deptMatch = true;
+                        if (s.department !== undefined || s.branch !== undefined || s.dept !== undefined) {
+                            const studentDept = String(s.department || s.branch || s.dept || '').trim().toLowerCase();
+                            const requiredDept = String(targetDept).trim().toLowerCase();
+                            if (studentDept && requiredDept) {
+                                // Allow partial match to handle "CS" vs "Computer Science" differences if they arise
+                                deptMatch = studentDept === requiredDept || studentDept.includes(requiredDept) || requiredDept.includes(studentDept);
+                            }
+                        }
+
+                        // Check Year
+                        let yearMatch = true;
+                        if (s.year !== undefined) {
+                            const studentYear = String(s.year).trim();
+                            const requiredYear = String(targetYear).trim();
+                            if (studentYear && requiredYear) {
+                                yearMatch = studentYear === requiredYear;
+                            }
+                        }
+
+                        return sectionMatch && deptMatch && yearMatch;
+                    });
+                }
+
+                const mappedStudents = rawStudents.map(s => ({
+                    rollno: s.id || s.rollno, // Fallback properties depending on backend response
+                    student_name: s.name || s.student_name
                 }));
 
                 setStudents(mappedStudents);
@@ -1044,6 +228,21 @@ const TakeAttendance = () => {
         } finally {
             setLoading(false);
         }
+    }, [course, isOnline, targetSection, targetDept, targetYear, targetSem]);
+
+    useEffect(() => {
+        if (!course) {
+            navigate('/faculty-dashboard');
+            return;
+        }
+        fetchStudents();
+    }, [course, navigate, fetchStudents]);
+
+    const handleRefresh = async () => {
+        if (isRefreshing) return;
+        setIsRefreshing(true);
+        await fetchStudents();
+        setIsRefreshing(false);
     };
 
     const toggleStatus = (rollno) => {
@@ -1075,9 +274,19 @@ const TakeAttendance = () => {
         setAttendance(prev => ({ ...prev, ...newAttendance }));
     };
 
-    const handleSubmit = async () => {
-        if (!window.confirm(`Submit attendance for ${date}? This cannot be undone.`)) return;
+    // Opens the Time selection Modal instead of standard prompt
+    const initiateSubmit = () => {
+        setShowTimeModal(true);
+    };
 
+    const confirmSubmit = async () => {
+        // Validate inputs
+        if (!timeRange.start || !timeRange.end) {
+            alert("Please provide both start and end times.");
+            return;
+        }
+
+        setShowTimeModal(false);
         setSubmitting(true);
         try {
             const stored = localStorage.getItem('user');
@@ -1107,11 +316,13 @@ const TakeAttendance = () => {
                 course_code: course.course_code,
                 faculty_id: user.id,
                 date: date,
+                start_time: timeRange.start, 
+                end_time: timeRange.end, 
                 records: richRecords,
-                department: course.department || course.branch,
-                year: course.year,
-                sem: course.sem,
-                section: course.section || 'A'
+                department: targetDept,
+                year: targetYear,
+                sem: targetSem,
+                section: targetSection 
             };
 
             console.log('Submitting attendance payload:', payload);
@@ -1220,13 +431,15 @@ const TakeAttendance = () => {
         }
     };
 
-    // Robust filter logic with null checks
-    const filteredStudents = students.filter(s => {
-        const name = s.student_name || ""; // Default to empty string if undefined
-        const roll = s.rollno || "";       // Default to empty string if undefined
-        return name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-               roll.toLowerCase().includes(searchTerm.toLowerCase());
-    });
+    // Robust filter logic with null checks memoized to prevent re-renders
+    const filteredStudents = useMemo(() => {
+        return students.filter(s => {
+            const name = s.student_name || ""; // Default to empty string if undefined
+            const roll = s.rollno || "";       // Default to empty string if undefined
+            return name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                   roll.toLowerCase().includes(searchTerm.toLowerCase());
+        });
+    }, [students, searchTerm]);
 
     if (runtimeError) return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center text-slate-500 dark:text-slate-400 p-4">
@@ -1263,7 +476,7 @@ const TakeAttendance = () => {
                             <h1 className="text-lg font-bold text-slate-800 dark:text-white leading-tight">Mark Attendance</h1>
                             <div className="flex items-center gap-2">
                                 <span className="text-xs font-mono px-1.5 py-0.5 rounded border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300">
-                                    {course?.course_code}
+                                    {course?.course_code} • Sec {targetSection}
                                 </span>
                                 <span className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[150px] sm:max-w-xs">{course?.course_name}</span>
                             </div>
@@ -1378,10 +591,12 @@ const TakeAttendance = () => {
                                                 ? 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300' 
                                                 : 'bg-red-500/20 text-red-500'
                                             }`}>
-                                                {student.student_name.charAt(0)}
+                                                {(student.student_name || '?').charAt(0).toUpperCase()}
                                             </div>
                                             <div className="flex-1">
-                                                <p className="font-bold text-sm text-slate-800 dark:text-white line-clamp-1">{student.student_name}</p>
+                                                <p className="font-bold text-sm text-slate-800 dark:text-white leading-tight break-words">
+                                                    {student.student_name || 'Unknown Student'}
+                                                </p>
                                                 <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{student.rollno}</p>
                                             </div>
                                         </div>
@@ -1410,7 +625,7 @@ const TakeAttendance = () => {
                         <Button 
                             size="lg" 
                             className={`w-full sm:w-auto text-white shadow-lg shadow-indigo-500/20 gap-2 px-6 rounded-xl transition-all active:scale-95 font-semibold ${isDarkMode ? 'bg-gradient-to-r from-blue-600 to-indigo-600' : 'bg-gradient-to-r from-sky-500 to-indigo-500'}`}
-                            onClick={handleSubmit}
+                            onClick={initiateSubmit}
                             disabled={submitting}
                         >
                             {submitting ? (
@@ -1422,9 +637,65 @@ const TakeAttendance = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Time Selection Modal */}
+            {showTimeModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm">
+                    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                        <div className="p-6">
+                            <div className="flex items-center gap-3 mb-2">
+                                <div className="p-2.5 bg-indigo-50 dark:bg-indigo-500/10 rounded-xl">
+                                    <Clock className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                                </div>
+                                <h3 className="text-xl font-bold text-slate-800 dark:text-white">Confirm Class Time</h3>
+                            </div>
+                            <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 pl-1">
+                                Verify the start and end times for this record.
+                            </p>
+                            
+                            <div className="flex gap-4 mb-6">
+                                <div className="flex-1 space-y-1.5">
+                                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Start Time</label>
+                                    <Input 
+                                        type="time" 
+                                        value={timeRange.start}
+                                        onChange={(e) => setTimeRange(prev => ({ ...prev, start: e.target.value }))}
+                                        className="w-full bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 focus-visible:ring-indigo-500"
+                                    />
+                                </div>
+                                <div className="flex-1 space-y-1.5">
+                                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">End Time</label>
+                                    <Input 
+                                        type="time" 
+                                        value={timeRange.end}
+                                        onChange={(e) => setTimeRange(prev => ({ ...prev, end: e.target.value }))}
+                                        className="w-full bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 focus-visible:ring-indigo-500"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex gap-3 pt-2">
+                                <Button 
+                                    variant="outline" 
+                                    onClick={() => setShowTimeModal(false)} 
+                                    className="flex-1 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-white/5 border-slate-200 dark:border-white/10"
+                                >
+                                    Cancel
+                                </Button>
+                                <Button 
+                                    onClick={confirmSubmit} 
+                                    disabled={submitting}
+                                    className={`flex-1 text-white ${isDarkMode ? 'bg-gradient-to-r from-blue-600 to-indigo-600' : 'bg-gradient-to-r from-sky-500 to-indigo-500'}`}
+                                >
+                                    {submitting ? 'Saving...' : 'Confirm & Save'}
+                                </Button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )} 
         </div>
     );
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
 };
 
 export default TakeAttendance;

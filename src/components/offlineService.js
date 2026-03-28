@@ -11,10 +11,11 @@ const RETRY_DELAY = 2000; // 2 seconds
 export const getCachedData = (key) => {
     try {
         const item = localStorage.getItem(`${CACHE_PREFIX}${key}`);
-<<<<<<< HEAD
+
         if (item === null) {
             return null;
         }
+
         return JSON.parse(item);
     } catch (error) {
         console.error(
@@ -22,11 +23,6 @@ export const getCachedData = (key) => {
             `The data in localStorage may be corrupted.`,
             error
         );
-=======
-        return item ? JSON.parse(item) : null;
-    } catch (error) {
-        console.error(`Error getting cached data for key "${key}":`, error);
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
         return null;
     }
 };
@@ -41,7 +37,6 @@ export const setCachedData = (key, value) => {
         const item = JSON.stringify(value);
         localStorage.setItem(`${CACHE_PREFIX}${key}`, item);
     } catch (error) {
-<<<<<<< HEAD
         if (error.name === 'QuotaExceededError') {
             console.error(
                 `FATAL: localStorage quota exceeded for key "${key}". ` +
@@ -53,10 +48,29 @@ export const setCachedData = (key, value) => {
         } else {
             console.error(`Error setting cached data for key "${key}":`, error);
         }
-=======
-        console.error(`Error setting cached data for key "${key}":`, error);
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
     }
+};
+
+/**
+ * Gets cached periods/slots for a faculty member for a given day.
+ * @param {string} facultyId The faculty ID.
+ * @param {string} date The date string (YYYY-MM-DD).
+ * @returns {Array|Object|null} The cached periods/slots or null.
+ */
+export const getCachedPeriods = (facultyId, date) => {
+    const key = `periods_${facultyId}_${date}`;
+    return getCachedData(key);
+};
+
+/**
+ * Sets cached periods/slots for a faculty member for a given day.
+ * @param {string} facultyId The faculty ID.
+ * @param {string} date The date string (YYYY-MM-DD).
+ * @param {Array|Object} periods The periods/slots data to cache.
+ */
+export const setCachedPeriods = (facultyId, date, periods) => {
+    const key = `periods_${facultyId}_${date}`;
+    setCachedData(key, periods);
 };
 
 /**
@@ -176,7 +190,6 @@ export const getQueueStats = () => {
     };
 };
 
-<<<<<<< HEAD
 /**
  * Processes a single item from the synchronization queue.
  * @param {object} item The queue item to process.
@@ -244,9 +257,6 @@ export const processSyncQueue = async () => {
     console.log('🏁 Sync process finished.');
 };
 
-
-=======
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
 const offlineService = {
     getCachedData,
     setCachedData,
@@ -259,10 +269,9 @@ const offlineService = {
     clearSyncQueue,
     clearSyncedItems,
     getQueueStats,
-<<<<<<< HEAD
-    processSyncQueue, // Added
-=======
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
+    getCachedPeriods,
+    setCachedPeriods,
+    processSyncQueue,
     MAX_RETRIES,
     RETRY_DELAY
 };

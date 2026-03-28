@@ -2,15 +2,9 @@
   "name": "attendance-app",
   "version": "0.1.0",
   "private": true,
-<<<<<<< HEAD
   "proxy": "https://mic-attendance.byethost7.com",
   "dependencies": {
     "@capacitor-community/sqlite": "^7.0.3",
-=======
-  "//proxy": "https://mic-attendance.byethost7.com",
-  "dependencies": {
-    "@capacitor-community/sqlite": "^7.0.2",
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
     "@capacitor/android": "^8.0.0",
     "@capacitor/cli": "^8.0.0",
     "@capacitor/core": "^8.0.0",
@@ -26,10 +20,8 @@
     "axios": "^1.13.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-<<<<<<< HEAD
     "cordova-sqlite-storage": "^7.0.0",
-=======
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
+    "crypto-browserify": "^3.12.1",
     "framer-motion": "^12.23.26",
     "lucide-react": "^0.468.0",
     "postcss": "^8.4.49",
@@ -37,24 +29,18 @@
     "react-dom": "^19.2.1",
     "react-router-dom": "^7.10.1",
     "react-scripts": "5.0.1",
-<<<<<<< HEAD
     "recharts": "^3.7.0",
+    "stream-browserify": "^3.0.0",
     "tailwind-merge": "^2.5.5",
     "tailwindcss": "^3.4.16",
     "tailwindcss-animate": "^1.0.7",
     "web-vitals": "^2.1.4",
     "xlsx": "^0.18.5"
-=======
-    "tailwind-merge": "^2.5.5",
-    "tailwindcss": "^3.4.16",
-    "tailwindcss-animate": "^1.0.7",
-    "web-vitals": "^2.1.4"
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
   },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test",
+    "start": "react-app-rewired start",
+    "build": "react-app-rewired build",
+    "test": "react-app-rewired test",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {
@@ -76,10 +62,8 @@
     ]
   },
   "devDependencies": {
-<<<<<<< HEAD
-=======
     "@bam.tech/react-native-make": "^3.0.3",
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
     "@capacitor/assets": "^3.0.5"
   }
+  
 }

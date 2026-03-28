@@ -1,3 +1,4 @@
+
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
 
@@ -104,7 +105,6 @@ export const saveUserLocally = async (userData, password) => {
   
   try {
     if (userData.role === 'admin') {
-<<<<<<< HEAD
       // Save Admin with the real department from the online login payload
       const adminDept = userData.department || 'ADMIN';
       await database.run(
@@ -116,19 +116,8 @@ export const saveUserLocally = async (userData, password) => {
       const staffDept = userData.department || userData.dept || null;
       await database.run(
         `INSERT OR REPLACE INTO Staff (fac_id, fac_name, Password, dept) VALUES (?, ?, ?, ?)`,
-        [userData.id || userData.fac_id, userData.name, password, staffDept]
-=======
-      // Save Admin
-      await database.run(
-        `INSERT OR REPLACE INTO Admin (id, Name, Password, Department) VALUES (?, ?, ?, ?)`,
-        [userData.id || userData.user_id, userData.username, password, 'ADMIN']
-      );
-    } else {
-      // Save Staff
-      await database.run(
-        `INSERT OR REPLACE INTO Staff (fac_id, fac_name, Password, dept) VALUES (?, ?, ?, ?)`,
-        [userData.id || userData.fac_id, userData.username, password, userData.department || 'CSE']
->>>>>>> 3868989eaab8195f82dab55746bbd75330cd47ec
+        // Checking both name and username to support both branches' logic
+        [userData.id || userData.fac_id, userData.name || userData.username, password, staffDept]
       );
     }
     
